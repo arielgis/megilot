@@ -2,9 +2,11 @@ import queue
 import os
 import logging
 import time
+from datetime import datetime
+from concurrent.futures import ThreadPoolExecutor
 import google_spreadsheet_access as gsa
 import threading
-from dji_utils import extract_drone_info
+from dji_utils import extract_drone_info, extract_flighthub_timestamp_seconds
 from caltopo_api import send_location_to_caltopo
 from telegram_logger import TelegramMessageManager
 from dotenv import load_dotenv
@@ -29,6 +31,9 @@ seen_registrations = set()
 initial_load_done = False
 PWD = None
 FROM_MAIL = "dji.caltopo.sync@gmail.com"
+MIN_INTERVAL_PER_TUPLE = 5.0  # seconds
+last_sent_per_tuple = {}      # key: (sn, url_access) -> last send time (epoch seconds)
+WORKER_POOL = None
 
 
 
@@ -39,6 +44,8 @@ logging.basicConfig(
     datefmt="%Y-%m-%d %H:%M:%S"
 )
 logger = logging.getLogger("main")
+
+
 
 
 
@@ -66,7 +73,9 @@ def subscribe_to_drone(sn):
 
 
 def init_global_variables():    
-    global MQTT_HOST, MQTT_PORT, MQTT_CLIENT, DB_PATH, KEY_FILE, SPREADSHEET_ID, q, telegram, PWD
+    global MQTT_HOST, MQTT_PORT, MQTT_CLIENT, DB_PATH, KEY_FILE, SPREADSHEET_ID
+    global q, telegram, PWD, WORKER_POOL
+
     load_dotenv()
     KEY_FILE = os.getenv("SERVICE_ACCOUNT_KEY_FILE")
     SPREADSHEET_ID = os.getenv("SPREAD_SHEET_ID")
@@ -78,6 +87,7 @@ def init_global_variables():
     TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID")
     telegram = TelegramMessageManager(TELEGRAM_TOKEN, TELEGRAM_CHAT_ID)
     PWD = os.getenv("SMTP_PSWD")
+    WORKER_POOL = ThreadPoolExecutor(max_workers=15)
 
 
 
@@ -148,30 +158,149 @@ def handle_registrations_from_spreadsheet(initial_load=False):
 
     return True
 
-def handle_drone_message(message):
+def _send_to_caltopo_worker(sn, name, url_access, latitude, longitude,
+                            flighthub_ts, mqtt_received):
+    """
+    Runs in a worker thread:
+    - calls CalTopo
+    - measures delays
+    - logs delay breakdown and warnings
+    """
     try:
+        worker_start = time.time()
+        req_time = send_location_to_caltopo(url_access, name, latitude, longitude)
+        worker_end = time.time()
+
+        # If send_location_to_caltopo already measured HTTP time and returned it:
+        if req_time is not None:
+            http_delay = req_time
+        else:
+            http_delay = max(0.0, worker_end - worker_start)
+
+        upstream_delay = max(0.0, mqtt_received - flighthub_ts)
+        internal_delay = max(0.0, worker_start - mqtt_received)
+        total_delay = max(0.0, worker_end - flighthub_ts)
+        #print(f"delete:  mqtt_received={mqtt_received}, flighthub_ts={flighthub_ts}, worker_start={worker_start}, worker_end={worker_end}")
+        #", flighthub_ts, worker_end, worker_start:", mqtt_received, flighthub_ts, worker_end, worker_start)
+
+        logger.info(
+            f"[DELAY] {name}: upstream={upstream_delay:.3f}s, "
+            f"internal={internal_delay:.3f}s, http={http_delay:.3f}s, "
+            f"total={total_delay:.3f}s, SN={sn}, url_suffix=...{url_access[-4:]}"
+        )
+
+        if total_delay > 30.0:
+            if upstream_delay > 25.0:
+                cause = "UPSTREAM (DJI / FlightHub / MQTT)"
+            elif internal_delay > 3.0:
+                cause = "INTERNAL QUEUE / PROCESSING"
+            elif http_delay > 3.0:
+                cause = "CALTOPO HTTP / NETWORK"
+            else:
+                cause = "MIXED / UNKNOWN"
+
+            logger.warning(
+                f"⚠️ DELAY WARNING for {name}: total={total_delay:.2f}s "
+                f"(upstream={upstream_delay:.2f}s, internal={internal_delay:.2f}s, "
+                f"http={http_delay:.2f}s). Root cause (heuristic): {cause}."
+            )
+
+        # Send regular Telegram location message, enriched with total delay
+       # print("delete: total_delay:", total_delay)
+        try:
+            telegram.send_validated_coord(
+                name,
+                latitude,
+                longitude,
+                total_delay=total_delay,
+            )
+        except Exception as te:
+            logger.error(f"Failed to send Telegram validated coord: {te}")
+
+    except Exception as e:
+        logger.error(
+            f"Error in _send_to_caltopo_worker for {name} (SN={sn}): {e}",
+            exc_info=True
+        )
+
+def handle_drone_message(message):
+    """
+    Process a single DJI MQTT message:
+    - Extract drone info
+    - Enforce 1 update / 5s per (drone, map) tuple
+    - Submit CalTopo sends to worker pool (non-blocking)
+    """
+    try:
+        # 1) Local receive time from MQTT (set in mtqq_listener.py)
+        mqtt_received = message.get("_mqtt_received_time", time.time())
+
+        # 2) FlightHub timestamp (ms → seconds) from top-level 'timestamp'
+        flighthub_ts = extract_flighthub_timestamp_seconds(
+            message, fallback_time=mqtt_received
+        )
+
+        # 3) Extract drone mappings & coordinates (list of (url_access, name))
         result = extract_drone_info(message, ACCESS_URL_BY_DRONE, telegram)
         if result is None:
-            telegram.send_mqtt_queued("Invalid drone message format or missing data.")
             return
 
-        drone_mappings, longitude, latitude = result  # Expecting a list of (url, name) tuples
-        for url, name in drone_mappings:
-            send_location_to_caltopo(url, name, latitude, longitude)
+        drone_mappings, longitude, latitude = result
 
-        # Use the display name of the first mapping for the Telegram message (or modify as needed)
-        #if drone_mappings:
-        #    print("im hereeeee")
-        #    print(drone_mappings)
-        #    telegram.send_validated_coord(drone_mappings[0][1], latitude, longitude)
+        # 3a) Get SN from message for per-drone rate limiting
+        sn = None
+        data = message.get("data")
+        if isinstance(data, dict):
+            sn = data.get("sn")
+        if sn is None:
+            logger.warning(
+                "No 'sn' in message['data']; rate limiting will be based on URL only."
+            )
 
-        logger.info(f"{drone_mappings[0][1]} → Longitude: {longitude}, Latitude: {latitude}")
+        sent_count = 0
+
+        for url_access, name in drone_mappings:
+            # Build key for rate limiting: (SN, URL) if SN known, otherwise ("NO_SN", URL)
+            key = (sn, url_access) if sn is not None else ("NO_SN", url_access)
+
+            now = time.time()
+            last_time = last_sent_per_tuple.get(key)
+
+            # --- Rate limit: max 1 update / MIN_INTERVAL_PER_TUPLE seconds per tuple ---
+            if last_time is not None and (now - last_time) < MIN_INTERVAL_PER_TUPLE:
+                logger.info(
+                    f"[SKIP] Rate limit: {name} (SN={sn}) url_suffix=...{url_access[-4:]} "
+                    f"last sent {now - last_time:.2f}s ago < {MIN_INTERVAL_PER_TUPLE:.1f}s"
+                )
+                continue
+
+            # Update last sent time for this tuple
+            last_sent_per_tuple[key] = now
+            sent_count += 1
+
+            # --- Submit to worker pool instead of sending directly ---
+            if WORKER_POOL is not None:
+                WORKER_POOL.submit(
+                    _send_to_caltopo_worker,
+                    sn,
+                    name,
+                    url_access,
+                    latitude,
+                    longitude,
+                    flighthub_ts,
+                    mqtt_received,
+                )
+            else:
+                logger.error("WORKER_POOL is not initialized; cannot send to CalTopo.")
+
+        # Small summary log per MQTT message
+        primary_name = drone_mappings[0][1] if drone_mappings else "UNKNOWN"
+        logger.info(
+            f"[DISPATCH] {primary_name}: sent_tasks={sent_count}, "
+            f"tuples={len(drone_mappings)}"
+        )
 
     except Exception as e:
-        logger.error(f"❌ Error in message processing: {e}")
-
-    except Exception as e:
-        logger.error(f"❌ Error in message processing: {e}")
+        logger.error(f"Error in handle_drone_message: {e}", exc_info=True)
 
 
 def message_consumer(q):
