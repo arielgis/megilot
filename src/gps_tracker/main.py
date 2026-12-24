@@ -1,0 +1,59 @@
+import socket
+import os
+import threading
+from dotenv import load_dotenv
+
+load_dotenv()
+
+HOST = os.getenv("HOST")
+PORT1 = int(os.getenv("PORT1"))
+PORT2 = int(os.getenv("PORT2"))
+
+
+def handle_client(conn, addr):
+    print(f"Connected by {addr}")
+
+    with conn:
+        while True:
+            data = conn.recv(4096)
+
+            if not data:
+                print(f"Disconnected: {addr}")
+                break
+
+            print(f"Received: {data}")
+
+
+def accept_connections(server):
+    while True:
+        conn, addr = server.accept()
+
+        threading.Thread(
+            target=handle_client,
+            args=(conn, addr),
+            daemon=True
+        ).start()
+
+
+def run_server(host, port):
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as server:
+        server.bind((host, port))
+        server.listen()
+
+        print(f"Listening on port {port}")
+
+        accept_connections(server)
+
+
+def main():
+    threading.Thread(
+        target=run_server,
+        args=(HOST, PORT2),
+        daemon=True
+    ).start()
+
+    run_server(HOST, PORT1)
+
+
+if __name__ == "__main__":
+    main()
