@@ -69,6 +69,10 @@ def parse_location(data):
         "speed": float(fields[9]) * SPEED_SCALE,
         "direction": float(fields[10]),
         "timestamp": timestamp,
-        "altitude": None
+        "altitude": None,
+        "satellites": int(fields[17]) if len(fields) > 17 else None,
+        "signal_strength": int(fields[18]) if len(fields) > 18 else None,
+        "voltage": int(fields[19]) / 10 if len(fields) > 19 else None,
+        "battery": int(fields[20]) if len(fields) > 20 else None,
     }
 
