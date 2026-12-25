@@ -15,3 +15,46 @@ def validate_checksum(data):
         checksum ^= byte
 
     return checksum == data[-2]
+
+
+
+def build_message(message_id, terminal_id, serial_number, body):
+    header = (
+        message_id.to_bytes(2, "big")
+        + len(body).to_bytes(2, "big")
+        + bytes.fromhex(terminal_id)
+        + serial_number.to_bytes(2, "big")
+    )
+
+    message = header + body
+
+    checksum = 0
+    for byte in message:
+        checksum ^= byte
+
+    message += bytes([checksum])
+
+    # JT808 byte escaping
+    message = message.replace(b"\x7d", b"\x7d\x01")
+    message = message.replace(b"\x7e", b"\x7d\x02")
+
+    return b"\x7e" + message + b"\x7e"
+
+
+
+AUTH_TOKEN = b"123456"
+
+
+def build_registration_response(header, serial_number):
+    body = (
+        header["serial_number"].to_bytes(2, "big")
+        + b"\x00"
+        + AUTH_TOKEN
+    )
+
+    return build_message(
+        message_id=0x8100,
+        terminal_id=header["terminal_id"],
+        serial_number=serial_number,
+        body=body,
+    )
