@@ -7,3 +7,11 @@ def parse_header(data):
         "terminal_id": message[4:10].hex(),
         "serial_number": int.from_bytes(message[10:12], "big"),
     }
+
+def validate_checksum(data):
+    checksum = 0
+
+    for byte in data[1:-2]:
+        checksum ^= byte
+
+    return checksum == data[-2]

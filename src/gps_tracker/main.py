@@ -2,7 +2,7 @@ import socket
 import os
 import threading
 from dotenv import load_dotenv
-from jt808 import parse_header
+from jt808 import parse_header, validate_checksum
 
 load_dotenv()
 HOST = os.getenv("HOST")
@@ -25,6 +25,7 @@ def handle_client(conn, addr):
             print(f"Received: {data}")
             print(f"HEX: {data.hex(' ')}")
             print(parse_header(data))
+            print(f"Valid checksum: {validate_checksum(data)}")
 
 def accept_connections(server):
     while True:
