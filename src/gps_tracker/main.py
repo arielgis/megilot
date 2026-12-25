@@ -27,6 +27,7 @@ CALTOPO_DEVICES = {
     for key, value in os.environ.items()
     if key.startswith("CALTOPO_DEVICE_")
 }
+logger.info(f"CalTopo devices: {CALTOPO_DEVICES}")
 HOST = os.getenv("HOST")
 PORT1 = int(os.getenv("PORT1"))
 PORT2 = int(os.getenv("PORT2"))
