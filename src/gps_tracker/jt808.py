@@ -1,5 +1,5 @@
 from enum import IntEnum, IntFlag
-
+from datetime import datetime, timezone
 
 class MessageID(IntEnum):
     HEARTBEAT = 0x0002
@@ -172,5 +172,8 @@ def parse_location(data):
         "altitude": int.from_bytes(body[16:18], "big"),
         "speed": int.from_bytes(body[18:20], "big") / SPEED_SCALE,
         "direction": int.from_bytes(body[20:22], "big"),
-        "timestamp": body[22:28].hex(),
+        "timestamp": datetime.strptime(
+                        body[22:28].hex(),
+                        "%y%m%d%H%M%S"
+                    ).replace(tzinfo=timezone.utc),
     }

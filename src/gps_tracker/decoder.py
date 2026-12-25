@@ -1,6 +1,7 @@
 import jt808
 import h02
 import logging
+from datetime import datetime, timezone
 
 logger = logging.getLogger(__name__)
 
@@ -12,19 +13,19 @@ class Decoder:
         self.buffer = b""
 
     def feed(self, data):
+        received_at = datetime.now(timezone.utc)
         self.buffer += data
-
         frames, self.buffer = (
             self.protocol.extract_frames(self.buffer)
         )
 
         for frame in frames:
             try:
-                self.process_frame(frame)
+                self.process_frame(frame, received_at)
             except Exception as e:
                 logger.error(f"Frame decoding error: {e}")
 
-    def process_frame(self, frame):
+    def process_frame(self, frame, received_at):
 
         if self.protocol is jt808:
             frame = jt808.unescape_frame(frame)
@@ -54,5 +55,11 @@ class Decoder:
 
         location["terminal_id"] = header["terminal_id"]
         location["protocol"] = self.protocol.__name__
+
+        location["received_at"] = received_at
+
+        location["delay_seconds"] = (
+            received_at - location["timestamp"]
+        ).total_seconds()
 
         logger.info(f"[LOCATION] {location}")
