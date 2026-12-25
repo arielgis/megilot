@@ -6,10 +6,11 @@ from jt808 import (
     parse_header,
     validate_checksum,
     build_registration_response,
-     build_general_response, 
-     AUTH_TOKEN
+    build_general_response, 
+    extract_frames,
+    AUTH_TOKEN
 )
-
+from jt808 import 
 load_dotenv()
 HOST = os.getenv("HOST")
 PORT1 = int(os.getenv("PORT1"))
@@ -18,38 +19,49 @@ PORT2 = int(os.getenv("PORT2"))
 
 def handle_client(conn, addr):
     print(f"Connected by {addr}")
+    buffer = b""
 
     with conn:
         while True:
             data = conn.recv(4096)
-            
 
             if not data:
                 print(f"Disconnected: {addr}")
                 break
 
-            print(f"Received: {data}")
-            print(f"HEX: {data.hex(' ')}")
-            
-            if not validate_checksum(data):
-                print("Invalid checksum")
-                continue
+            buffer += data
+            frames, buffer = extract_frames(buffer)
 
-            header = parse_header(data)
-            print(header)
+            for frame in frames:
+                process_message(conn, frame)
 
-            if header["message_id"] == 0x0100:
-                response = build_registration_response(header, 1)
-                conn.sendall(response)
-                print(f"Sent: {response.hex(' ')}")
+def process_message(conn, data):
+    print(f"Received: {data}")
+    print(f"HEX: {data.hex(' ')}")
 
-            elif header["message_id"] == 0x0102:
-                token = data[13:-2]
-                result = 0 if token == AUTH_TOKEN else 1
+    if not validate_checksum(data):
+        print("Invalid checksum")
+        return
 
-                response = build_general_response(header, 2, result)
-                conn.sendall(response)
-                print(f"Sent: {response.hex(' ')}")
+    header = parse_header(data)
+    print(header)
+
+    response = None
+
+    if header["message_id"] == 0x0100:
+        response = build_registration_response(header, 1)
+
+    elif header["message_id"] == 0x0102:
+        token = data[13:-2]
+        result = 0 if token == AUTH_TOKEN else 1
+        response = build_general_response(header, 2, result)
+
+    elif header["message_id"] in (0x0002, 0x0200):
+        response = build_general_response(header, 3)
+
+    if response is not None:
+        conn.sendall(response)
+        print(f"Sent: {response.hex(' ')}")
 
 
 def accept_connections(server):
