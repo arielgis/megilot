@@ -10,6 +10,9 @@ class MessageID(IntEnum):
     GENERAL_RESPONSE = 0x8001
     REGISTRATION_RESPONSE = 0x8100
 
+class AdditionalFieldID(IntEnum):
+    BATTERY_FIELD_ID = 0xE1
+
 
 class ResponseResult(IntEnum):
     SUCCESS = 0
@@ -165,6 +168,19 @@ def parse_location(data):
     if status & LocationStatus.WEST:
         longitude = -longitude
 
+    additional = parse_additional_fields(
+        body[MIN_LOCATION_BODY_LENGTH:]     
+    )
+
+    battery_data = additional.get(AdditionalFieldID.BATTERY_FIELD_ID)
+
+    battery = (
+        battery_data[0]
+        if battery_data and len(battery_data) == 1
+        and battery_data[0] <= 100
+        else None
+    )
+
     return {
         "latitude": latitude,
         "longitude": longitude,
@@ -176,4 +192,23 @@ def parse_location(data):
                         body[22:28].hex(),
                         "%y%m%d%H%M%S"
                     ).replace(tzinfo=timezone.utc),
+        "battery": battery,
     }
+
+
+def parse_additional_fields(data):
+    fields = {}
+    offset = 0
+
+    while offset + 2 <= len(data):
+        field_id = data[offset]
+        length = data[offset + 1]
+        offset += 2
+
+        if offset + length > len(data):
+            break
+
+        fields[field_id] = data[offset:offset + length]
+        offset += length
+
+    return fields
