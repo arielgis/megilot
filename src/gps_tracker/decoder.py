@@ -1,6 +1,7 @@
 import jt808
 import h02
 import logging
+import caltopo
 from datetime import datetime, timezone
 
 logger = logging.getLogger(__name__)
@@ -78,3 +79,4 @@ class Decoder:
             f"Bat={battery_str} | "
             f"{location['speed']:.1f} km/h"
         )
+        caltopo.submit(location)

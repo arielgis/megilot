@@ -90,8 +90,6 @@ def main():
 
     run_server(HOST, PORT1)
 
-    run_server(HOST, PORT1)
-
 
 if __name__ == "__main__":
     main()

@@ -1,4 +1,3 @@
-import os
 import logging
 import requests
 from queue import Queue, Full
@@ -22,6 +21,10 @@ def send_location(location, connect_key, devices):
         return
 
     timestamp = location["timestamp"]
+
+    if device_id in last_sent:
+        if timestamp <= last_sent[device_id]:
+            return
 
     params = {
         "id": device_id,
