@@ -5,8 +5,19 @@ from dotenv import load_dotenv
 from proxy import handle_proxy
 import jt808
 import h02
+import logging
+import time
 from decoder import Decoder
 
+logging.Formatter.converter = time.gmtime
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s UTC | %(levelname)s | %(name)s | %(message)s",
+    datefmt="%Y-%m-%d %H:%M:%S"
+)
+
+logger = logging.getLogger(__name__)
 
 load_dotenv()
 HOST = os.getenv("HOST")
@@ -34,7 +45,7 @@ def accept_connections(server, port):
     while True:
         conn, addr = server.accept()
 
-        print(f"Connected by {addr} on port {port}")
+        logger.info(f"Connected by {addr} on port {port}")
 
         decoder = Decoder(protocol)
 
@@ -56,7 +67,7 @@ def run_server(host, port):
         server.bind((host, port))
         server.listen()
 
-        print(f"Listening on port {port}")
+        logger.info(f"Listening on port {port}")
 
         accept_connections(server, port)
 

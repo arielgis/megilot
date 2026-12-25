@@ -1,7 +1,8 @@
-
 import socket
 import threading
+import logging
 
+logger = logging.getLogger(__name__)
 
 BUFFER_SIZE = 4096
 CONNECT_TIMEOUT = 10
@@ -15,17 +16,18 @@ def forward(source, destination, direction, callback=None):
             if not data:
                 break
 
-            print(f"[{direction}] {data.hex(' ')}")
+            logger.info(f"[{direction}] {data.hex(' ')}")
 
             destination.sendall(data)
+
             if callback is not None:
                 try:
                     callback(data)
                 except Exception as e:
-                    print(f"Decoder error: {e}")
+                    logger.error(f"Decoder error: {e}")
 
     except OSError as e:
-        print(f"[{direction}] Error: {e}")
+        logger.error(f"[{direction}] Error: {e}")
 
     finally:
         try:
@@ -45,11 +47,11 @@ def handle_proxy(conn, remote_host, remote_port, callback=None):
             upstream.settimeout(None)
 
         except OSError as e:
-            print(f"Upstream connection failed: {e}")
+            logger.error(f"Upstream connection failed: {e}")
             return
 
         with upstream:
-            print(
+            logger.info(
                 f"Connected to upstream "
                 f"{remote_host}:{remote_port}"
             )

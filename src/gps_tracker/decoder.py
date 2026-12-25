@@ -1,5 +1,8 @@
 import jt808
 import h02
+import logging
+
+logger = logging.getLogger(__name__)
 
 
 class Decoder:
@@ -19,7 +22,7 @@ class Decoder:
             try:
                 self.process_frame(frame)
             except Exception as e:
-                print(f"Frame decoding error: {e}")
+                logger.error(f"Frame decoding error: {e}")
 
     def process_frame(self, frame):
 
@@ -30,7 +33,7 @@ class Decoder:
                 return
 
             if not jt808.validate_checksum(frame):
-                print("Invalid checksum")
+                logger.warning("Invalid checksum")
                 return
 
             header = jt808.parse_header(frame)
@@ -52,4 +55,4 @@ class Decoder:
         location["terminal_id"] = header["terminal_id"]
         location["protocol"] = self.protocol.__name__
 
-        print(f"[LOCATION] {location}") 
+        logger.info(f"[LOCATION] {location}")
