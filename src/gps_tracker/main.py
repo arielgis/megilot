@@ -3,6 +3,7 @@ import os
 import threading
 from dotenv import load_dotenv
 from datetime import datetime, timezone
+from proxy import handle_proxy
 from jt808 import (
     parse_header,
     validate_checksum,
@@ -22,7 +23,16 @@ load_dotenv()
 HOST = os.getenv("HOST")
 PORT1 = int(os.getenv("PORT1"))
 PORT2 = int(os.getenv("PORT2"))
-
+UPSTREAMS = {
+    PORT1: (
+        os.environ["PORT1_REMOTE_HOST"],
+        int(os.environ["PORT1_REMOTE_PORT"])
+    ),
+    PORT2: (
+        os.environ["PORT2_REMOTE_HOST"],
+        int(os.environ["PORT2_REMOTE_PORT"])
+    )
+}
 
 def handle_client(conn, addr):
     print(f"Connected by {addr}")
@@ -96,13 +106,17 @@ def process_message(conn, data):
         print(f"Sent: {response.hex(' ')}")
 
 
-def accept_connections(server):
+def accept_connections(server, port):
+    remote_host, remote_port = UPSTREAMS[port]
+
     while True:
         conn, addr = server.accept()
 
+        print(f"Connected by {addr} on port {port}")
+
         threading.Thread(
-            target=handle_client,
-            args=(conn, addr),
+            target=handle_proxy,
+            args=(conn, remote_host, remote_port),
             daemon=True
         ).start()
 
@@ -115,7 +129,7 @@ def run_server(host, port):
 
         print(f"Listening on port {port}")
 
-        accept_connections(server)
+        accept_connections(server, port)
 
 
 def main():
