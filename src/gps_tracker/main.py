@@ -2,6 +2,7 @@ import socket
 import os
 import threading
 from dotenv import load_dotenv
+from datetime import datetime, timezone
 from jt808 import (
     parse_header,
     validate_checksum,
@@ -10,8 +11,12 @@ from jt808 import (
     extract_frames,
     unescape_frame,
     parse_location,
+    MessageID,
+    ResponseResult,
+    HEADER_LENGTH,
     AUTH_TOKEN
 )
+
 
 load_dotenv()
 HOST = os.getenv("HOST")
@@ -38,6 +43,8 @@ def handle_client(conn, addr):
                 process_message(conn, frame)
 
 def process_message(conn, data):
+    received_time = datetime.now(timezone.utc)
+    print(f"\n[{received_time:%Y-%m-%d %H:%M:%S} UTC]")
     print(f"Received: {data}")
     print(f"HEX: {data.hex(' ')}")
 
@@ -52,20 +59,36 @@ def process_message(conn, data):
 
     response = None
 
-    if header["message_id"] == 0x0100:
+    if header["message_id"] == MessageID.REGISTRATION:
         response = build_registration_response(header, 1)
 
-    elif header["message_id"] == 0x0102:
-        token = data[13:-2]
-        result = 0 if token == AUTH_TOKEN else 1
+    elif header["message_id"] == MessageID.AUTHENTICATION:
+        token = data[1 + HEADER_LENGTH:-2]
+        result = (
+            ResponseResult.SUCCESS
+            if token == AUTH_TOKEN
+            else ResponseResult.FAILURE
+        )
         response = build_general_response(header, 2, result)
 
-    elif header["message_id"] in (0x0002, 0x0200):
+    elif header["message_id"] == MessageID.HEARTBEAT:
         response = build_general_response(header, 3)
-    
-    elif header["message_id"] == 0x0200:
+
+    elif header["message_id"] == MessageID.LOCATION_REPORT:
         location = parse_location(data)
-        print(f"Location: {location}")
+        
+        gps_time = datetime.strptime(
+            location["timestamp"], "%y%m%d%H%M%S"
+        )
+
+        print(
+            f"Tracker: {header['terminal_id']} | "           
+            f"GPS Time: {gps_time:%Y-%m-%d %H:%M:%S} | "
+            f"GPS: {'VALID' if location['gps_valid'] else 'INVALID'} | "
+            f"Lat: {location['latitude']:.6f} | "
+            f"Lon: {location['longitude']:.6f} | "
+            f"Speed: {location['speed']:.1f} km/h"
+        )
         response = build_general_response(header, 3)
 
     if response is not None:

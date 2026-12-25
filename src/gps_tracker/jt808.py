@@ -1,9 +1,47 @@
+from enum import IntEnum, IntFlag
+
+
+class MessageID(IntEnum):
+    HEARTBEAT = 0x0002
+    LOGOUT = 0x0003
+    REGISTRATION = 0x0100
+    AUTHENTICATION = 0x0102
+    LOCATION_REPORT = 0x0200
+    GENERAL_RESPONSE = 0x8001
+    REGISTRATION_RESPONSE = 0x8100
+
+
+class ResponseResult(IntEnum):
+    SUCCESS = 0
+    FAILURE = 1
+
+
+class LocationStatus(IntFlag):
+    GPS_VALID = 1 << 1
+    SOUTH = 1 << 2
+    WEST = 1 << 3
+
+
+AUTH_TOKEN = b"123456"
+
+FRAME_DELIMITER = b"\x7e"
+ESCAPE_BYTE = b"\x7d"
+ESCAPED_ESCAPE_BYTE = b"\x7d\x01"
+ESCAPED_FRAME_DELIMITER = b"\x7d\x02"
+
+HEADER_LENGTH = 12
+BODY_LENGTH_MASK = 0x03FF
+MIN_LOCATION_BODY_LENGTH = 28
+
+COORDINATE_SCALE = 1_000_000
+SPEED_SCALE = 10
+
 def parse_header(data):
     message = data[1:-1]
 
     return {
         "message_id": int.from_bytes(message[0:2], "big"),
-        "body_length": int.from_bytes(message[2:4], "big") & 0x03FF,
+        "body_length": int.from_bytes(message[2:4], "big") & BODY_LENGTH_MASK,
         "terminal_id": message[4:10].hex(),
         "serial_number": int.from_bytes(message[10:12], "big"),
     }
@@ -35,32 +73,29 @@ def build_message(message_id, terminal_id, serial_number, body):
     message += bytes([checksum])
 
     # JT808 byte escaping
-    message = message.replace(b"\x7d", b"\x7d\x01")
-    message = message.replace(b"\x7e", b"\x7d\x02")
+    message = message.replace(ESCAPE_BYTE, ESCAPED_ESCAPE_BYTE)
+    message = message.replace(FRAME_DELIMITER, ESCAPED_FRAME_DELIMITER)
 
-    return b"\x7e" + message + b"\x7e"
-
-
-
-AUTH_TOKEN = b"123456"
+    return FRAME_DELIMITER + message + FRAME_DELIMITER
 
 
 def build_registration_response(header, serial_number):
     body = (
         header["serial_number"].to_bytes(2, "big")
-        + b"\x00"
+        + bytes([ResponseResult.SUCCESS])
         + AUTH_TOKEN
     )
 
     return build_message(
-        message_id=0x8100,
+        message_id=MessageID.REGISTRATION_RESPONSE,
         terminal_id=header["terminal_id"],
         serial_number=serial_number,
         body=body,
     )
 
 
-def build_general_response(header, serial_number, result=0):
+def build_general_response(header, serial_number,
+                           result=ResponseResult.SUCCESS):
     body = (
         header["serial_number"].to_bytes(2, "big")
         + header["message_id"].to_bytes(2, "big")
@@ -68,7 +103,7 @@ def build_general_response(header, serial_number, result=0):
     )
 
     return build_message(
-        message_id=0x8001,
+        message_id=MessageID.GENERAL_RESPONSE,
         terminal_id=header["terminal_id"],
         serial_number=serial_number,
         body=body,
@@ -78,23 +113,27 @@ def build_general_response(header, serial_number, result=0):
 def unescape_frame(data):
     message = data[1:-1]
 
-    message = message.replace(b"\x7d\x02", b"\x7e")
-    message = message.replace(b"\x7d\x01", b"\x7d")
+    message = message.replace(
+        ESCAPED_FRAME_DELIMITER, FRAME_DELIMITER
+    )
+    message = message.replace(
+        ESCAPED_ESCAPE_BYTE, ESCAPE_BYTE
+    )
 
-    return b"\x7e" + message + b"\x7e"
+    return FRAME_DELIMITER + message + FRAME_DELIMITER
 
 
 def extract_frames(buffer):
     frames = []
 
     while True:
-        start = buffer.find(b"\x7e")
+        start = buffer.find(FRAME_DELIMITER)
 
         if start == -1:
             return frames, b""
 
         buffer = buffer[start:]
-        end = buffer.find(b"\x7e", 1)
+        end = buffer.find(FRAME_DELIMITER, 1)
 
         if end == -1:
             return frames, buffer
@@ -108,28 +147,30 @@ def extract_frames(buffer):
 
 
 def parse_location(data):
-    body = data[13:-2]
+    body = data[1 + HEADER_LENGTH:-2]
 
-    if len(body) < 28:
+    if len(body) < MIN_LOCATION_BODY_LENGTH:
         raise ValueError("Incomplete location message")
 
-    status = int.from_bytes(body[4:8], "big")
+    status = LocationStatus(
+        int.from_bytes(body[4:8], "big")
+    )
 
-    latitude = int.from_bytes(body[8:12], "big") / 1e6
-    longitude = int.from_bytes(body[12:16], "big") / 1e6
+    latitude = int.from_bytes(body[8:12], "big") / COORDINATE_SCALE
+    longitude = int.from_bytes(body[12:16], "big") / COORDINATE_SCALE
 
-    if status & (1 << 2):
+    if status & LocationStatus.SOUTH:
         latitude = -latitude
 
-    if status & (1 << 3):
+    if status & LocationStatus.WEST:
         longitude = -longitude
 
     return {
         "latitude": latitude,
         "longitude": longitude,
-        "gps_valid": bool(status & (1 << 1)),
+        "gps_valid": bool(status & LocationStatus.GPS_VALID),
         "altitude": int.from_bytes(body[16:18], "big"),
-        "speed": int.from_bytes(body[18:20], "big") / 10,
+        "speed": int.from_bytes(body[18:20], "big") / SPEED_SCALE,
         "direction": int.from_bytes(body[20:22], "big"),
         "timestamp": body[22:28].hex(),
     }
