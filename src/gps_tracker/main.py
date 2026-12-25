@@ -20,7 +20,13 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 load_dotenv()
-CALTOPO_CONNECT_KEY = HOST = os.getenv("CALTOPO_CONNECT_KEY")
+CALTOPO_CONNECT_KEY = os.environ["CALTOPO_CONNECT_KEY"]
+
+CALTOPO_DEVICES = {
+    key.removeprefix("CALTOPO_DEVICE_"): value
+    for key, value in os.environ.items()
+    if key.startswith("CALTOPO_DEVICE_")
+}
 HOST = os.getenv("HOST")
 PORT1 = int(os.getenv("PORT1"))
 PORT2 = int(os.getenv("PORT2"))
@@ -74,7 +80,7 @@ def run_server(host, port):
 
 
 def main():
-    caltopo.start(CALTOPO_CONNECT_KEY)
+    caltopo.start(CALTOPO_CONNECT_KEY, CALTOPO_DEVICES)
 
     threading.Thread(
         target=run_server,

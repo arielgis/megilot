@@ -13,13 +13,15 @@ pending = Queue(maxsize=100)
 last_sent = {}
 
 
-def send_location(location, connect_key):
-    device_id = location["terminal_id"]
-    timestamp = location["timestamp"]
+def send_location(location, connect_key, devices):
+    terminal_id = location["terminal_id"]
+    device_id = devices.get(terminal_id)
 
-    if device_id in last_sent:
-        if timestamp <= last_sent[device_id]:
-            return
+    if device_id is None:
+        logger.warning(f"Unregistered device: {terminal_id}")
+        return
+
+    timestamp = location["timestamp"]
 
     params = {
         "id": device_id,
@@ -60,19 +62,19 @@ def submit(location):
         logger.warning("CALTOPO | Queue full")
 
 
-def worker(connect_key):
+def worker(connect_key, devices):
     while True:
         location = pending.get()
 
         try:
-            send_location(location, connect_key)
+            send_location(location, connect_key, devices)
         finally:
             pending.task_done()
 
 
-def start(connect_key):
+def start(connect_key, devices):
     Thread(
         target=worker,
-        args=(connect_key,),
+        args=(connect_key, devices),
         daemon=True
     ).start()
