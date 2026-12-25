@@ -6,7 +6,7 @@ from jt808 import (
     parse_header,
     validate_checksum,
     build_registration_response,
-    build_general_response, 
+    build_general_response,
     extract_frames,
     unescape_frame,
     AUTH_TOKEN

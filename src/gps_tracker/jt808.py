@@ -82,3 +82,25 @@ def unescape_frame(data):
     message = message.replace(b"\x7d\x01", b"\x7d")
 
     return b"\x7e" + message + b"\x7e"
+
+
+def extract_frames(buffer):
+    frames = []
+
+    while True:
+        start = buffer.find(b"\x7e")
+
+        if start == -1:
+            return frames, b""
+
+        buffer = buffer[start:]
+        end = buffer.find(b"\x7e", 1)
+
+        if end == -1:
+            return frames, buffer
+
+        if end > 1:
+            frames.append(buffer[:end + 1])
+            buffer = buffer[end + 1:]
+        else:
+            buffer = buffer[1:]
