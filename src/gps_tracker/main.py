@@ -8,6 +8,7 @@ from jt808 import (
     build_registration_response,
     build_general_response, 
     extract_frames,
+    unescape_frame,
     AUTH_TOKEN
 )
 
@@ -38,6 +39,8 @@ def handle_client(conn, addr):
 def process_message(conn, data):
     print(f"Received: {data}")
     print(f"HEX: {data.hex(' ')}")
+
+    data = unescape_frame(data)
 
     if not validate_checksum(data):
         print("Invalid checksum")
