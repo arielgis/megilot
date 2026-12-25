@@ -6,6 +6,8 @@ from jt808 import (
     parse_header,
     validate_checksum,
     build_registration_response,
+     build_general_response, 
+     AUTH_TOKEN
 )
 
 load_dotenv()
@@ -40,7 +42,15 @@ def handle_client(conn, addr):
                 response = build_registration_response(header, 1)
                 conn.sendall(response)
                 print(f"Sent: {response.hex(' ')}")
-                
+
+            elif header["message_id"] == 0x0102:
+                token = data[13:-2]
+                result = 0 if token == AUTH_TOKEN else 1
+
+                response = build_general_response(header, 2, result)
+                conn.sendall(response)
+                print(f"Sent: {response.hex(' ')}")
+
 
 def accept_connections(server):
     while True:

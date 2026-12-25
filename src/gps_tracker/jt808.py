@@ -58,3 +58,18 @@ def build_registration_response(header, serial_number):
         serial_number=serial_number,
         body=body,
     )
+
+
+def build_general_response(header, serial_number, result=0):
+    body = (
+        header["serial_number"].to_bytes(2, "big")
+        + header["message_id"].to_bytes(2, "big")
+        + bytes([result])
+    )
+
+    return build_message(
+        message_id=0x8001,
+        terminal_id=header["terminal_id"],
+        serial_number=serial_number,
+        body=body,
+    )
