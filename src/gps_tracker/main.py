@@ -7,6 +7,7 @@ import jt808
 import h02
 import logging
 import time
+import caltopo
 from decoder import Decoder
 
 logging.Formatter.converter = time.gmtime
@@ -19,6 +20,7 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 load_dotenv()
+CALTOPO_CONNECT_KEY = HOST = os.getenv("CALTOPO_CONNECT_KEY")
 HOST = os.getenv("HOST")
 PORT1 = int(os.getenv("PORT1"))
 PORT2 = int(os.getenv("PORT2"))
@@ -72,11 +74,15 @@ def run_server(host, port):
 
 
 def main():
+    caltopo.start(CALTOPO_CONNECT_KEY)
+
     threading.Thread(
         target=run_server,
         args=(HOST, PORT2),
         daemon=True
     ).start()
+
+    run_server(HOST, PORT1)
 
     run_server(HOST, PORT1)
 
