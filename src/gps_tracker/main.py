@@ -22,6 +22,7 @@ def handle_client(conn, addr):
                 break
 
             print(f"Received: {data}")
+            print(f"HEX: {data.hex(' ')}")
 
 
 def accept_connections(server):
