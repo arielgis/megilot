@@ -9,6 +9,7 @@ from jt808 import (
     build_general_response,
     extract_frames,
     unescape_frame,
+    parse_location,
     AUTH_TOKEN
 )
 
@@ -60,6 +61,11 @@ def process_message(conn, data):
         response = build_general_response(header, 2, result)
 
     elif header["message_id"] in (0x0002, 0x0200):
+        response = build_general_response(header, 3)
+    
+    elif header["message_id"] == 0x0200:
+        location = parse_location(data)
+        print(f"Location: {location}")
         response = build_general_response(header, 3)
 
     if response is not None:

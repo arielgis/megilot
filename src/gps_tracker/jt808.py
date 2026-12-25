@@ -104,3 +104,32 @@ def extract_frames(buffer):
             buffer = buffer[end + 1:]
         else:
             buffer = buffer[1:]
+
+
+
+def parse_location(data):
+    body = data[13:-2]
+
+    if len(body) < 28:
+        raise ValueError("Incomplete location message")
+
+    status = int.from_bytes(body[4:8], "big")
+
+    latitude = int.from_bytes(body[8:12], "big") / 1e6
+    longitude = int.from_bytes(body[12:16], "big") / 1e6
+
+    if status & (1 << 2):
+        latitude = -latitude
+
+    if status & (1 << 3):
+        longitude = -longitude
+
+    return {
+        "latitude": latitude,
+        "longitude": longitude,
+        "gps_valid": bool(status & (1 << 1)),
+        "altitude": int.from_bytes(body[16:18], "big"),
+        "speed": int.from_bytes(body[18:20], "big") / 10,
+        "direction": int.from_bytes(body[20:22], "big"),
+        "timestamp": body[22:28].hex(),
+    }
