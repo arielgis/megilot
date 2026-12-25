@@ -2,9 +2,9 @@ import socket
 import os
 import threading
 from dotenv import load_dotenv
+from jt808 import parse_header
 
 load_dotenv()
-
 HOST = os.getenv("HOST")
 PORT1 = int(os.getenv("PORT1"))
 PORT2 = int(os.getenv("PORT2"))
@@ -16,6 +16,7 @@ def handle_client(conn, addr):
     with conn:
         while True:
             data = conn.recv(4096)
+            
 
             if not data:
                 print(f"Disconnected: {addr}")
@@ -23,7 +24,7 @@ def handle_client(conn, addr):
 
             print(f"Received: {data}")
             print(f"HEX: {data.hex(' ')}")
-
+            print(parse_header(data))
 
 def accept_connections(server):
     while True:
