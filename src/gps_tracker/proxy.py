@@ -7,7 +7,7 @@ BUFFER_SIZE = 4096
 CONNECT_TIMEOUT = 10
 
 
-def forward(source, destination, direction):
+def forward(source, destination, direction, callback=None):
     try:
         while True:
             data = source.recv(BUFFER_SIZE)
@@ -18,6 +18,11 @@ def forward(source, destination, direction):
             print(f"[{direction}] {data.hex(' ')}")
 
             destination.sendall(data)
+            if callback is not None:
+                try:
+                    callback(data)
+                except Exception as e:
+                    print(f"Decoder error: {e}")
 
     except OSError as e:
         print(f"[{direction}] Error: {e}")
@@ -29,7 +34,7 @@ def forward(source, destination, direction):
             pass
 
 
-def handle_proxy(conn, remote_host, remote_port):
+def handle_proxy(conn, remote_host, remote_port, callback=None):
     with conn:
         try:
             upstream = socket.create_connection(
@@ -51,7 +56,7 @@ def handle_proxy(conn, remote_host, remote_port):
 
             thread = threading.Thread(
                 target=forward,
-                args=(conn, upstream, "Tracker -> Vendor")
+                args=(conn, upstream, "Tracker -> Vendor", callback)
             )
 
             thread.start()
