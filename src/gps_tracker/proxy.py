@@ -16,7 +16,7 @@ def forward(source, destination, direction, callback=None):
             if not data:
                 break
 
-            logger.info(f"[{direction}] {data.hex(' ')}")
+            logger.debug(f"[{direction}] {data.hex(' ')}")
 
             destination.sendall(data)
 

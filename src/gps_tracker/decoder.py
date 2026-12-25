@@ -8,8 +8,9 @@ logger = logging.getLogger(__name__)
 
 class Decoder:
 
-    def __init__(self, protocol):
+    def __init__(self, protocol, port):
         self.protocol = protocol
+        self.port = port
         self.buffer = b""
 
     def feed(self, data):
@@ -62,4 +63,18 @@ class Decoder:
             received_at - location["timestamp"]
         ).total_seconds()
 
-        logger.info(f"[LOCATION] {location}")
+        gps = "OK" if location["gps_valid"] else "INVALID"
+
+        battery = location.get("battery")
+        battery_str = f"{battery}%" if battery is not None else "N/A"
+
+        logger.info(
+            f"{self.port} | "
+            f"{location['protocol'].upper():5} | "
+            f"{location['terminal_id']:12} | "
+            f"GPS={gps} | "
+            f"{location['latitude']:.6f},"
+            f"{location['longitude']:.6f} | "
+            f"Bat={battery_str} | "
+            f"{location['speed']:.1f} km/h"
+        )

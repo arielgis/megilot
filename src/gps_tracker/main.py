@@ -13,10 +13,9 @@ logging.Formatter.converter = time.gmtime
 
 logging.basicConfig(
     level=logging.INFO,
-    format="%(asctime)s UTC | %(levelname)s | %(name)s | %(message)s",
-    datefmt="%Y-%m-%d %H:%M:%S"
+    format="%(asctime)s | %(message)s",
+    datefmt="%H:%M:%S"
 )
-
 logger = logging.getLogger(__name__)
 
 load_dotenv()
@@ -47,7 +46,7 @@ def accept_connections(server, port):
 
         logger.info(f"Connected by {addr} on port {port}")
 
-        decoder = Decoder(protocol)
+        decoder = Decoder(protocol, port)
 
         threading.Thread(
             target=handle_proxy,
