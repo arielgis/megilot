@@ -10,7 +10,7 @@ from jt808 import (
     extract_frames,
     AUTH_TOKEN
 )
-from jt808 import 
+
 load_dotenv()
 HOST = os.getenv("HOST")
 PORT1 = int(os.getenv("PORT1"))
