@@ -40,19 +40,19 @@ def send_location(location, connect_key, devices):
             params=params,
             timeout=TIMEOUT
         )
+
+        logger.info(f"CALTOPO | URL: {response.url}")
+        logger.info(f"CALTOPO | HTTP: {response.status_code}")
+        logger.info(f"CALTOPO | RESPONSE: {response.text}")
+
         response.raise_for_status()
 
         last_sent[device_id] = timestamp
 
-        logger.info(
-            f"CALTOPO | {device_id} | SENT"
-        )
+        logger.info(f"CALTOPO | {device_id} | SENT")
 
     except requests.RequestException as e:
-        logger.warning(
-            f"CALTOPO | {device_id} | "
-            f"FAILED | {type(e).__name__}"
-        )
+        logger.warning(f"CALTOPO | {device_id} | FAILED | {e}")
 
 
 def submit(location):
