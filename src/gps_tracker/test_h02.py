@@ -39,3 +39,28 @@ def test_extract_frames():
     ]
 
     assert remaining == b"*HQ,789"
+
+
+
+def test_real_sinotrack():
+    message = (
+        b"*HQ,7026318726,V8,111951,A,"
+        b"3149.3649,N,03520.4476,E,"
+        b"0.00,164,251226,fbfffbff,"
+        b"425,03,7331,997899,11,15,36,48#"
+    )
+
+    result = parse_location(message)
+
+    assert result["gps_valid"] is True
+    assert result["latitude"] == pytest.approx(
+        31.82274833, abs=1e-6
+    )
+    assert result["longitude"] == pytest.approx(
+        35.34079333, abs=1e-6
+    )
+    assert result["speed"] == 0
+    assert result["direction"] == 164
+    assert result["timestamp"].isoformat() == (
+        "2026-12-25T11:19:51+00:00"
+    )
