@@ -14,14 +14,17 @@ HEARTBEAT_INTERVAL = 6 * 60 * 60
 last_sent = {}
 
 
-def send_location(bot_token, chat_id, device_id, lat, lon):
+def send_location(bot_token, chat_id, device_id, lat, lon, battery=None):
     now = time.monotonic()
 
     if now - last_sent.get(device_id, -MIN_INTERVAL) < MIN_INTERVAL:
         return
 
+    battery_str = f"{battery}%" if battery is not None else "N/A"
+
     text = (
         f"📍 GPS Position: {device_id}\n"
+        f"🔋 Battery: {battery_str}\n"
         f"https://www.google.com/maps?q={lat:.6f},{lon:.6f}"
     )
 
@@ -75,7 +78,8 @@ def worker(bot_token, chat_id, devices):
                     chat_id,
                     device_id,
                     location["latitude"],
-                    location["longitude"]
+                    location["longitude"],
+                    location.get("battery")
                 )
         finally:
             pending.task_done()
