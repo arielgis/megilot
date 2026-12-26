@@ -8,6 +8,7 @@ import h02
 import logging
 import time
 import caltopo
+import telegram_logger
 from decoder import Decoder
 
 logging.Formatter.converter = time.gmtime
@@ -21,7 +22,8 @@ logger = logging.getLogger(__name__)
 
 load_dotenv()
 CALTOPO_CONNECT_KEY = os.environ["CALTOPO_CONNECT_KEY"]
-
+TELEGRAM_TOKEN = os.environ["TELEGRAM_LOGGER_BOT_TOKEN"]
+TELEGRAM_CHAT_ID = os.environ["TELEGRAM_CHAT_ID"]
 CALTOPO_DEVICES = {
     key.removeprefix("CALTOPO_DEVICE_"): value
     for key, value in os.environ.items()
@@ -82,6 +84,12 @@ def run_server(host, port):
 
 def main():
     caltopo.start(CALTOPO_CONNECT_KEY, CALTOPO_DEVICES)
+
+    telegram_logger.start(
+        TELEGRAM_TOKEN,
+        TELEGRAM_CHAT_ID,
+        CALTOPO_DEVICES
+    )
 
     threading.Thread(
         target=run_server,

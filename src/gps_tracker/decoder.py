@@ -2,6 +2,7 @@ import jt808
 import h02
 import logging
 import caltopo
+import telegram_logger
 from datetime import datetime, timezone
 
 logger = logging.getLogger(__name__)
@@ -80,3 +81,4 @@ class Decoder:
             f"{location['speed']:.1f} km/h"
         )
         caltopo.submit(location)
+        telegram_logger.submit(location)

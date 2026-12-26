@@ -1,0 +1,75 @@
+import requests
+import logging
+import time
+from queue import Queue, Full
+from threading import Thread
+
+pending = Queue(maxsize=100)
+
+logger = logging.getLogger(__name__)
+
+MIN_INTERVAL = 180
+last_sent = {}
+
+
+def send_location(bot_token, chat_id, device_id, lat, lon):
+    now = time.monotonic()
+
+    if now - last_sent.get(device_id, -MIN_INTERVAL) < MIN_INTERVAL:
+        return
+
+    text = (
+        f"📍 GPS Position: {device_id}\n"
+        f"https://www.google.com/maps?q={lat:.6f},{lon:.6f}"
+    )
+
+    try:
+        response = requests.post(
+            f"https://api.telegram.org/bot{bot_token}/sendMessage",
+            json={"chat_id": chat_id, "text": text},
+            timeout=5
+        )
+        response.raise_for_status()
+        last_sent[device_id] = now
+        logger.info(f"TELEGRAM | {device_id} | SENT")
+
+    except requests.RequestException as e:
+        logger.warning(
+            f"TELEGRAM | {device_id} | FAILED | {type(e).__name__}"
+        )
+
+def submit(location):
+    if not location["gps_valid"]:
+        return
+
+    try:
+        pending.put_nowait(location.copy())
+    except Full:
+        logger.warning("TELEGRAM | Queue full")
+
+
+def worker(bot_token, chat_id, devices):
+    while True:
+        location = pending.get()
+
+        try:
+            device_id = devices.get(location["terminal_id"])
+
+            if device_id is not None:
+                send_location(
+                    bot_token,
+                    chat_id,
+                    device_id,
+                    location["latitude"],
+                    location["longitude"]
+                )
+        finally:
+            pending.task_done()
+
+
+def start(bot_token, chat_id, devices):
+    Thread(
+        target=worker,
+        args=(bot_token, chat_id, devices),
+        daemon=True
+    ).start()
