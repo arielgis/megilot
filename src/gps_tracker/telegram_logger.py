@@ -1,14 +1,16 @@
 import requests
 import logging
 import time
-from queue import Queue, Full
+from queue import Queue, Full, Empty
 from threading import Thread
+
 
 pending = Queue(maxsize=100)
 
 logger = logging.getLogger(__name__)
 
 MIN_INTERVAL = 180
+HEARTBEAT_INTERVAL = 6 * 60 * 60
 last_sent = {}
 
 
@@ -50,9 +52,19 @@ def submit(location):
 
 def worker(bot_token, chat_id, devices):
     send_startup(bot_token, chat_id)
-    
+    last_heartbeat = time.monotonic()
+
     while True:
-        location = pending.get()
+        now = time.monotonic()
+
+        if now - last_heartbeat >= HEARTBEAT_INTERVAL:
+            send_heartbeat(bot_token, chat_id)
+            last_heartbeat = time.monotonic()
+
+        try:
+            location = pending.get(timeout=1)
+        except Empty:
+            continue
 
         try:
             device_id = devices.get(location["terminal_id"])
@@ -93,4 +105,22 @@ def send_startup(bot_token, chat_id):
     except requests.RequestException as e:
         logger.warning(
             f"TELEGRAM | Startup | FAILED | {type(e).__name__}"
+        )
+
+def send_heartbeat(bot_token, chat_id):
+    try:
+        response = requests.post(
+            f"https://api.telegram.org/bot{bot_token}/sendMessage",
+            json={
+                "chat_id": chat_id,
+                "text": "✅ GPS Server - Live and running."
+            },
+            timeout=5
+        )
+        response.raise_for_status()
+        logger.info("TELEGRAM | Heartbeat | SENT")
+
+    except requests.RequestException as e:
+        logger.warning(
+            f"TELEGRAM | Heartbeat | FAILED | {type(e).__name__}"
         )
