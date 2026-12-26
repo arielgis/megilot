@@ -49,6 +49,8 @@ def submit(location):
 
 
 def worker(bot_token, chat_id, devices):
+    send_startup(bot_token, chat_id)
+    
     while True:
         location = pending.get()
 
@@ -73,3 +75,22 @@ def start(bot_token, chat_id, devices):
         args=(bot_token, chat_id, devices),
         daemon=True
     ).start()
+
+
+def send_startup(bot_token, chat_id):
+    try:
+        response = requests.post(
+            f"https://api.telegram.org/bot{bot_token}/sendMessage",
+            json={
+                "chat_id": chat_id,
+                "text": "🟢 GPS Tracker - Code restarted."
+            },
+            timeout=5
+        )
+        response.raise_for_status()
+        logger.info("TELEGRAM | Startup | SENT")
+
+    except requests.RequestException as e:
+        logger.warning(
+            f"TELEGRAM | Startup | FAILED | {type(e).__name__}"
+        )
