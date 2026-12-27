@@ -78,7 +78,12 @@ class Decoder:
             f"{location['latitude']:.6f},"
             f"{location['longitude']:.6f} | "
             f"Bat={battery_str} | "
-            f"{location['speed']:.1f} km/h"
+            f"{location['speed']:.1f} km/h | "
+            f"Dir={location['direction']} | "
+            f"GPS_TIME={location['timestamp'].isoformat()} | "
+            f"SERVER_TIME={received_at.isoformat()} | "
+            f"Upstream={location['delay_seconds']:.3f}s"
         )
+
         caltopo.submit(location)
         telegram_logger.submit(location)
